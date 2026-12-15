@@ -22,11 +22,13 @@ Democratize AI-powered software development by combining local and cloud-based i
 - Visual supervision dashboard
 - Distributed agent execution
 
-## Implemented in v0.1.1
+## Implemented in v0.1.2
 
 - Sequential Planner, Developer, and Reviewer orchestration
 - Provider abstraction with Mock, OpenAI, and Ollama implementations
 - OpenAI Chat Completions by default, with opt-in Responses API support
+- OpenAI storage disabled with `store=false` for both supported API modes
+- Ollama local-only requests bypass environment proxies and reject HTTP redirects
 - TOML and environment-based provider/model routing
 - SQLite persistence for tasks, agent events, and token usage
 - Configurable input, output, total-token, and agent-call limits
@@ -55,7 +57,7 @@ python -m pip install --upgrade pip
 python -m pip install -e ".[test]"
 ```
 
-To enable the OpenAI provider:
+To enable the OpenAI provider (minimum supported SDK version 1.66.0):
 
 ```bash
 python -m pip install -e ".[openai,test]"
@@ -101,7 +103,7 @@ CLI options override environment and configuration values. Supported providers a
 
 ### OpenAI API and privacy settings
 
-The official OpenAI Python SDK is used. Chat Completions is the default API mode; set `openai.api = "responses"` in TOML to opt into the Responses API when supported by the installed SDK and selected model. Completion-token parameters are selected by model family in `auto` mode, or can be explicitly set to `max_tokens` or `max_completion_tokens`.
+The official OpenAI Python SDK is used (`openai>=1.66.0`). Chat Completions is the default API mode; set `openai.api = "responses"` in TOML to opt into the Responses API. The selected model must be enabled for the account and support the selected endpoint. Completion-token parameters are selected by model family in `auto` mode, or can be explicitly set to `max_tokens` or `max_completion_tokens`. Both API modes explicitly send `store=false` where supported.
 
 ```toml
 privacy_policy = "cloud_allowed"
@@ -119,7 +121,9 @@ output_per_million = 0.60
 
 Pricing values are user-maintained USD per million tokens. ForgeMesh reports an estimate from configured rates and token usage; this is not an invoice or a claim about actual provider billing. With no pricing configured for every model used, the task cost estimate is omitted. Failed or retried requests may be billable without producing usage data that ForgeMesh can record.
 
-`local_only` is the default: it blocks OpenAI routes before a run starts and requires Ollama to use a loopback host. Set `privacy_policy = "cloud_allowed"` only when cloud transmission is acceptable. For OpenAI, the task prompt and preceding agent outputs are sent to the configured OpenAI API. Ollama receives the same workflow prompts at the configured Ollama host. The Mock provider performs no transmission. Task prompts and agent outputs are persisted in the local SQLite database in plaintext.
+`local_only` is the default: it blocks OpenAI routes before a run starts, requires Ollama to use a loopback host, bypasses HTTP proxy environment settings, and rejects redirects. Set `privacy_policy = "cloud_allowed"` only when cloud transmission is acceptable. For OpenAI, the task prompt and preceding agent outputs are sent to the configured OpenAI API. Ollama receives the same workflow prompts at the configured Ollama host. The Mock provider performs no transmission. Task prompts and agent outputs are persisted in the local SQLite database in plaintext.
+
+`store=false` requests that OpenAI not store the generated response through the API's storage feature; it is **not** a guarantee of zero provider-side retention. Applicable abuse monitoring, data controls, and retention policies are determined by the provider, account, and service terms. A local Ollama deployment can also have host-level logs or telemetry; verify the configuration of the service and host you operate.
 
 ## CLI usage
 
@@ -132,7 +136,10 @@ forgemesh run "Create a Python function that validates an email address" --provi
 Route the agents through Ollama:
 
 ```bash
+# If Ollama is not already running, start `ollama serve` in a separate terminal.
+ollama pull llama3.2
 export OLLAMA_HOST=http://localhost:11434
+export FORGEMESH_PRIVACY_POLICY=local_only
 forgemesh run "Draft a release checklist" \
   --provider ollama \
   --model llama3.2 \
@@ -142,6 +149,7 @@ forgemesh run "Draft a release checklist" \
 Use OpenAI with an API key supplied by the environment:
 
 ```bash
+python -m pip install -e ".[openai]"
 export OPENAI_API_KEY="..."
 forgemesh run "Review a small data-processing script" \
   --provider openai \
@@ -181,8 +189,10 @@ GitHub Actions runs the package test suite on supported Python versions from `.g
 ## Known limitations
 
 - OpenAI integration requires the optional `openai` dependency, a valid API key, and explicit `cloud_allowed` policy.
-- Chat Completions is the default; Responses API requires a compatible installed SDK and model. This workflow does not use tools, function calling, or streaming.
+- The supported OpenAI SDK minimum is 1.66.0. Chat Completions is the default; the Responses API requires a compatible model/account. This workflow does not use tools, function calling, or streaming.
+- `store=false` does not control provider abuse-monitoring retention, account policy, or service-level data handling.
 - Ollama must be installed and running for Ollama provider calls.
+- Local-only Ollama calls reject redirects and bypass proxy environment variables; cloud-allowed Ollama may use configured proxy settings.
 - Agents produce text proposals only; ForgeMesh does not access the filesystem or execute shell commands.
 - Approval currently occurs in the CLI callback; no web dashboard or remote approval service is included.
 - Missing usage is handled with conservative UTF-8 byte-count input estimates and the requested output-token allowance; provider tokenization can differ, so limits cannot be guaranteed exactly before inference.
@@ -275,7 +285,7 @@ The underlying architecture will remain applicable to general software developme
 
 ## Project Status
 
-ForgeMesh v0.1.1 provides the implemented foundation described above. Features left unchecked in this roadmap remain planned. See [AUDIT.md](AUDIT.md) for remediation notes and unresolved issues.
+ForgeMesh v0.1.2 is prepared for human release review; no release has been published. Features left unchecked in this roadmap remain planned. See [CHANGELOG.md](CHANGELOG.md) for release notes and [AUDIT.md](AUDIT.md) for validation and unresolved issues.
 
 ## Contributing
 

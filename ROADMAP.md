@@ -1,11 +1,13 @@
 # ForgeMesh Roadmap
 
-## v0.1.1 — Audit remediation
+## v0.1.2 — Release readiness
 
 Implemented:
 
-- OpenAI Chat Completions and opt-in Responses API adapters
+- OpenAI Chat Completions and opt-in Responses API adapters (SDK minimum 1.66.0)
 - Mocked SDK tests and official-SDK mock-transport tests
+- Explicit `store=false` request preference for OpenAI
+- Ollama no-redirect transport and proxy isolation in local-only mode
 - Input, output, total-token limits, model pricing, and estimated costs
 - Local-only default privacy policy and explicit cloud-routing opt-in
 - TOML validation, token-count validation, and provider error handling
@@ -31,4 +33,4 @@ Implemented:
 - Visual supervision interface
 - Benchmarks and cost dashboards
 
-Distributed execution, Kubernetes, advanced vector databases, and fully autonomous code execution are outside the v0.1.1 scope and will require separate design review.
+Distributed execution, Kubernetes, advanced vector databases, and fully autonomous code execution are outside the v0.1.2 scope and will require separate design review.

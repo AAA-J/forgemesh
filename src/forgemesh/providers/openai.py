@@ -77,6 +77,7 @@ class OpenAIProvider:
                     instructions=system_prompt,
                     input=user_prompt,
                     max_output_tokens=max_tokens,
+                    store=False,
                 )
                 content = result.output_text
                 usage = result.usage
@@ -90,6 +91,7 @@ class OpenAIProvider:
                         {"role": "system", "content": system_prompt},
                         {"role": "user", "content": user_prompt},
                     ],
+                    store=False,
                     **{token_parameter: max_tokens},
                 )
                 if not result.choices:

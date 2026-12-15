@@ -1,8 +1,11 @@
 import json
 import sys
+import threading
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from types import ModuleType, SimpleNamespace
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 from urllib.error import HTTPError, URLError
+from urllib.request import ProxyHandler
 
 import pytest
 
@@ -106,6 +109,7 @@ def test_openai_chat_success_with_usage_timeout_and_retries(monkeypatch):
         "max_retries": 2,
     }
     assert created["chat_request"]["max_tokens"] == 50
+    assert created["chat_request"]["store"] is False
 
 
 @pytest.mark.parametrize(
@@ -245,6 +249,7 @@ def test_openai_responses_api_success(monkeypatch):
         "instructions": "system",
         "input": "user",
         "max_output_tokens": 17,
+        "store": False,
     }
 
 
@@ -295,6 +300,7 @@ def test_official_openai_sdk_uses_mock_http_transport():
     assert completion.content == "mocked"
     assert (completion.input_tokens, completion.output_tokens) == (6, 2)
     assert requests[0].url.path.endswith("/chat/completions")
+    assert json.loads(requests[0].content)["store"] is False
 
 
 def test_official_openai_responses_api_uses_mock_transport():
@@ -306,6 +312,7 @@ def test_official_openai_responses_api_uses_mock_transport():
 
     def respond(request):
         assert request.url.path.endswith("/responses")
+        assert json.loads(request.content)["store"] is False
         return httpx.Response(
             200,
             json={
@@ -416,7 +423,8 @@ def test_ollama_parses_completion_and_usage():
                 }
             ).encode()
 
-    with patch("forgemesh.providers.ollama.urlopen", return_value=Response()):
+    opener = SimpleNamespace(open=Mock(return_value=Response()))
+    with patch("forgemesh.providers.ollama.build_opener", return_value=opener):
         result = OllamaProvider().complete(
             system_prompt="system",
             user_prompt="user",
@@ -429,7 +437,8 @@ def test_ollama_parses_completion_and_usage():
 
 def test_ollama_maps_http_rate_limit():
     error = HTTPError("http://localhost", 429, "busy", {}, None)
-    with patch("forgemesh.providers.ollama.urlopen", side_effect=error):
+    opener = SimpleNamespace(open=Mock(side_effect=error))
+    with patch("forgemesh.providers.ollama.build_opener", return_value=opener):
         with pytest.raises(ProviderRateLimitError):
             OllamaProvider().complete(
                 system_prompt="s",
@@ -445,7 +454,8 @@ def test_ollama_maps_other_http_and_connection_failures():
         URLError("offline"),
         TimeoutError("timed out"),
     ):
-        with patch("forgemesh.providers.ollama.urlopen", side_effect=error):
+        opener = SimpleNamespace(open=Mock(side_effect=error))
+        with patch("forgemesh.providers.ollama.build_opener", return_value=opener):
             with pytest.raises(ProviderError):
                 OllamaProvider().complete(
                     system_prompt="s",
@@ -475,10 +485,8 @@ def test_ollama_rejects_invalid_json_and_usage():
         (b'{"unexpected":true}', "invalid completion"),
         (b"[]", "invalid completion"),
     ):
-        with patch(
-            "forgemesh.providers.ollama.urlopen",
-            return_value=Response(body),
-        ):
+        opener = SimpleNamespace(open=Mock(return_value=Response(body)))
+        with patch("forgemesh.providers.ollama.build_opener", return_value=opener):
             with pytest.raises(ProviderError, match=message):
                 OllamaProvider().complete(
                     system_prompt="s",
@@ -486,3 +494,115 @@ def test_ollama_rejects_invalid_json_and_usage():
                     model="local",
                     max_tokens=5,
                 )
+
+
+def _start_local_server(handler_type):
+    server = ThreadingHTTPServer(("127.0.0.1", 0), handler_type)
+    thread = threading.Thread(target=server.serve_forever, daemon=True)
+    thread.start()
+    return server, thread
+
+
+def _stop_local_server(server, thread):
+    server.shutdown()
+    thread.join(timeout=2)
+    server.server_close()
+
+
+def test_ollama_does_not_follow_redirects():
+    class RedirectHandler(BaseHTTPRequestHandler):
+        def do_POST(self):
+            self.server.request_paths.append(self.path)
+            self.send_response(302)
+            self.send_header("Location", "/redirect-target")
+            self.end_headers()
+
+        def log_message(self, format, *args):
+            return
+
+    server, thread = _start_local_server(RedirectHandler)
+    server.request_paths = []
+    provider = OllamaProvider(
+        host=f"http://127.0.0.1:{server.server_port}",
+        privacy_policy="local_only",
+    )
+    try:
+        with pytest.raises(ProviderError, match="HTTP 302"):
+            provider.complete(
+                system_prompt="s",
+                user_prompt="u",
+                model="local",
+                max_tokens=5,
+            )
+        assert server.request_paths == ["/api/chat"]
+    finally:
+        _stop_local_server(server, thread)
+
+
+def test_ollama_local_only_bypasses_environment_proxies(monkeypatch):
+    class CompletionHandler(BaseHTTPRequestHandler):
+        def do_POST(self):
+            self.server.request_paths.append(self.path)
+            payload = json.dumps(
+                {"message": {"content": "local"}, "prompt_eval_count": 1, "eval_count": 1}
+            ).encode()
+            self.send_response(200)
+            self.send_header("Content-Type", "application/json")
+            self.send_header("Content-Length", str(len(payload)))
+            self.end_headers()
+            self.wfile.write(payload)
+
+        def log_message(self, format, *args):
+            return
+
+    server, thread = _start_local_server(CompletionHandler)
+    server.request_paths = []
+    for key in (
+        "HTTP_PROXY", "http_proxy", "HTTPS_PROXY", "https_proxy",
+        "ALL_PROXY", "all_proxy",
+    ):
+        monkeypatch.setenv(key, "http://127.0.0.1:1")
+    monkeypatch.setenv("NO_PROXY", "")
+    monkeypatch.setenv("no_proxy", "")
+    provider = OllamaProvider(
+        host=f"http://127.0.0.1:{server.server_port}",
+        privacy_policy="local_only",
+    )
+    try:
+        completion = provider.complete(
+            system_prompt="s",
+            user_prompt="u",
+            model="local",
+            max_tokens=5,
+        )
+        assert completion.content == "local"
+        assert server.request_paths == ["/api/chat"]
+    finally:
+        _stop_local_server(server, thread)
+
+
+@pytest.mark.parametrize(
+    "host",
+    [
+        "https://remote.example",
+        "http://user:password@localhost:11434",
+        "http://[",
+    ],
+)
+def test_ollama_local_only_rejects_nonlocal_or_credentialed_hosts(host):
+    with pytest.raises(ConfigurationError):
+        OllamaProvider(host=host, privacy_policy="local_only")
+
+
+@pytest.mark.parametrize("policy", ["invalid", []])
+def test_ollama_rejects_invalid_privacy_policy(policy):
+    with pytest.raises(ConfigurationError, match="privacy policy"):
+        OllamaProvider(privacy_policy=policy)
+
+
+def test_ollama_cloud_allowed_uses_configured_transport():
+    provider = OllamaProvider(
+        host="https://ollama.example:11434",
+        privacy_policy="cloud_allowed",
+    )
+    assert provider._url == "https://ollama.example:11434/api/chat"

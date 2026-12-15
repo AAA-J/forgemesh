@@ -8,18 +8,22 @@ Include affected versions, reproduction steps, impact, and any suggested mitigat
 
 ## Framework boundaries
 
-ForgeMesh v0.1.1:
+ForgeMesh v0.1.2:
 
 - Does not execute generated code or shell commands.
 - Does not grant agents filesystem or network tools.
 - Requires explicit CLI approval before writing a proposal to a requested output path.
 - Persists task and agent text locally in SQLite.
 - Defaults to `local_only`, blocks OpenAI routes unless `cloud_allowed` is explicitly selected, and permits Ollama only on loopback under local-only policy.
+- Local-only Ollama transport disables environment-configured proxies and refuses all HTTP redirects.
+- Sends `store=false` for OpenAI Chat Completions and Responses requests.
 - Never includes API credentials in the application configuration representation or normal task logs.
 
 ## Data transmission and storage
 
 The Mock provider sends no network traffic. Ollama receives the task and agent prompts at the configured `OLLAMA_HOST`; under `local_only`, that host must be loopback. OpenAI receives the task and prior agent outputs when the OpenAI route is used with `privacy_policy = "cloud_allowed"`. Do not send sensitive content unless its transmission is authorized by your organization and the provider's data terms.
+
+OpenAI requests set `store=false` to opt out of API response storage where supported. This setting does not promise zero retention: abuse monitoring, account settings, legal requirements, and provider service terms may still apply. Review current OpenAI data controls and terms for the account in use. Local Ollama avoids cloud routing only when the configured service and host are genuinely local; ForgeMesh cannot audit host telemetry, logs, backups, or model-server behavior.
 
 SQLite stores task text, agent outputs, approval status, usage totals, and estimated costs in plaintext. The database is local-only by default, but ForgeMesh does not encrypt it, redact it, or enforce filesystem permissions. Protect database files and backups using host-level controls. SQLite WAL, SHM, and journal files are excluded from Git by `.gitignore`.
 

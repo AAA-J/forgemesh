@@ -246,7 +246,10 @@ def provider_factories(config: AppConfig) -> dict[str, ProviderFactory]:
             api=config.openai_api,
             completion_token_parameter=config.openai_completion_token_parameter,
         ),
-        "ollama": lambda: OllamaProvider(host=config.ollama_host),
+        "ollama": lambda: OllamaProvider(
+            host=config.ollama_host,
+            privacy_policy=config.privacy_policy,
+        ),
     }
 
 

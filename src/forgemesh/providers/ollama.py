@@ -2,18 +2,61 @@
 
 import json
 from urllib.error import HTTPError, URLError
-from urllib.request import Request, urlopen
+from urllib.parse import urlparse
+from urllib.request import (
+    BaseHandler,
+    HTTPRedirectHandler,
+    ProxyHandler,
+    Request,
+    build_opener,
+)
 
-from forgemesh.errors import ProviderError, ProviderRateLimitError
+from forgemesh.errors import ConfigurationError, ProviderError, ProviderRateLimitError
 from forgemesh.models import Completion
+
+
+class _NoRedirectHandler(HTTPRedirectHandler):
+    def redirect_request(self, request, file, code, message, headers, new_url):
+        return None
 
 
 class OllamaProvider:
     """Adapter for Ollama's ``/api/chat`` endpoint."""
 
-    def __init__(self, host: str = "http://localhost:11434", timeout: float = 120) -> None:
+    def __init__(
+        self,
+        host: str = "http://localhost:11434",
+        timeout: float = 120,
+        privacy_policy: str = "local_only",
+    ) -> None:
+        if not isinstance(privacy_policy, str) or privacy_policy not in {
+            "local_only", "cloud_allowed"
+        }:
+            raise ConfigurationError("Invalid Ollama privacy policy")
+        try:
+            parsed_host = urlparse(host)
+            hostname = (parsed_host.hostname or "").lower()
+            if (
+                parsed_host.scheme not in {"http", "https"}
+                or not hostname
+                or parsed_host.username is not None
+                or parsed_host.password is not None
+            ):
+                raise ConfigurationError(
+                    "Ollama host must be an HTTP(S) URL without embedded credentials"
+                )
+        except ValueError as exc:
+            raise ConfigurationError("Invalid Ollama host URL") from exc
+        if privacy_policy == "local_only" and hostname not in {
+            "localhost", "127.0.0.1", "::1"
+        }:
+            raise ConfigurationError("local_only policy requires an Ollama loopback host")
         self._url = f"{host.rstrip('/')}/api/chat"
         self._timeout = timeout
+        handlers: list[BaseHandler] = [_NoRedirectHandler()]
+        if privacy_policy == "local_only":
+            handlers.append(ProxyHandler({}))
+        self._opener = build_opener(*handlers)
 
     def complete(
         self,
@@ -41,7 +84,7 @@ class OllamaProvider:
             method="POST",
         )
         try:
-            with urlopen(request, timeout=self._timeout) as response:
+            with self._opener.open(request, timeout=self._timeout) as response:
                 payload = json.loads(response.read())
         except HTTPError as exc:
             if exc.code == 429:
