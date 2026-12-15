@@ -27,6 +27,10 @@ class TaskHistory:
                 status TEXT NOT NULL,
                 approved INTEGER,
                 error TEXT,
+                output_status TEXT NOT NULL DEFAULT 'not_requested',
+                input_tokens INTEGER NOT NULL DEFAULT 0,
+                output_tokens INTEGER NOT NULL DEFAULT 0,
+                estimated_cost_usd REAL,
                 created_at TEXT NOT NULL,
                 updated_at TEXT NOT NULL
             );
@@ -43,6 +47,20 @@ class TaskHistory:
             );
             """
         )
+        columns = {
+            row["name"]
+            for row in self._connection.execute("PRAGMA table_info(tasks)")
+        }
+        for name, declaration in (
+            ("output_status", "TEXT NOT NULL DEFAULT 'not_requested'"),
+            ("input_tokens", "INTEGER NOT NULL DEFAULT 0"),
+            ("output_tokens", "INTEGER NOT NULL DEFAULT 0"),
+            ("estimated_cost_usd", "REAL"),
+        ):
+            if name not in columns:
+                self._connection.execute(
+                    f"ALTER TABLE tasks ADD COLUMN {name} {declaration}"
+                )
         self._connection.commit()
 
     def start(self, task: str) -> str:
@@ -81,10 +99,39 @@ class TaskHistory:
         )
         self._connection.commit()
 
-    def finish(self, task_id: str, status: str, approved: bool | None, error: str | None = None) -> None:
+    def finish(
+        self,
+        task_id: str,
+        status: str,
+        approved: bool | None,
+        error: str | None = None,
+        *,
+        input_tokens: int = 0,
+        output_tokens: int = 0,
+        estimated_cost_usd: float | None = None,
+    ) -> None:
         self._connection.execute(
-            "UPDATE tasks SET status = ?, approved = ?, error = ?, updated_at = ? WHERE id = ?",
-            (status, None if approved is None else int(approved), error, _now(), task_id),
+            "UPDATE tasks SET status = ?, approved = ?, error = ?, input_tokens = ?, "
+            "output_tokens = ?, estimated_cost_usd = ?, updated_at = ? WHERE id = ?",
+            (
+                status,
+                None if approved is None else int(approved),
+                error,
+                input_tokens,
+                output_tokens,
+                estimated_cost_usd,
+                _now(),
+                task_id,
+            ),
+        )
+        self._connection.commit()
+
+    def set_output_status(
+        self, task_id: str, output_status: str, error: str | None = None
+    ) -> None:
+        self._connection.execute(
+            "UPDATE tasks SET output_status = ?, error = ?, updated_at = ? WHERE id = ?",
+            (output_status, error, _now(), task_id),
         )
         self._connection.commit()
 

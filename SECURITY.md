@@ -8,13 +8,22 @@ Include affected versions, reproduction steps, impact, and any suggested mitigat
 
 ## Framework boundaries
 
-ForgeMesh v0.1.0:
+ForgeMesh v0.1.1:
 
 - Does not execute generated code or shell commands.
 - Does not grant agents filesystem or network tools.
 - Requires explicit CLI approval before writing a proposal to a requested output path.
 - Persists task and agent text locally in SQLite.
-- Does not load or transmit secrets unless a provider is explicitly configured.
+- Defaults to `local_only`, blocks OpenAI routes unless `cloud_allowed` is explicitly selected, and permits Ollama only on loopback under local-only policy.
+- Never includes API credentials in the application configuration representation or normal task logs.
+
+## Data transmission and storage
+
+The Mock provider sends no network traffic. Ollama receives the task and agent prompts at the configured `OLLAMA_HOST`; under `local_only`, that host must be loopback. OpenAI receives the task and prior agent outputs when the OpenAI route is used with `privacy_policy = "cloud_allowed"`. Do not send sensitive content unless its transmission is authorized by your organization and the provider's data terms.
+
+SQLite stores task text, agent outputs, approval status, usage totals, and estimated costs in plaintext. The database is local-only by default, but ForgeMesh does not encrypt it, redact it, or enforce filesystem permissions. Protect database files and backups using host-level controls. SQLite WAL, SHM, and journal files are excluded from Git by `.gitignore`.
+
+Prompt-injection defenses are instruction-level only: task and agent outputs are labeled as untrusted content, but language models cannot be guaranteed to follow those instructions. Human review remains mandatory, and generated code is never executed.
 
 ## Credential handling
 
@@ -22,4 +31,6 @@ Never commit `.env`, API keys, tokens, credentials, or private databases. Use `.
 
 ## Operational limits
 
-Configure `max_agent_calls`, `output_token_budget`, and `max_tokens_per_call` to bound provider activity. Provider failures and rate limits must produce visible, structured errors rather than fallback execution.
+Configure `max_agent_calls`, `input_token_limit`, `output_token_budget`, `total_token_budget`, and `max_tokens_per_call` to bound provider activity. Input token limits use a conservative byte-count estimate when usage is missing; model-specific tokenization means precise pre-inference enforcement cannot be guaranteed. Provider failures and rate limits produce typed errors; the framework does not silently fallback to another provider.
+
+OpenAI request timeout and SDK retry count are configurable. SDK retries may incur provider-side charges not visible to ForgeMesh, especially for failed requests without usage data. Cost output is an estimate based on operator-maintained rates, not actual billing.

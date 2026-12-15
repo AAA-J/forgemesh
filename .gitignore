@@ -64,6 +64,9 @@ db.sqlite3-journal
 *.db
 *.sqlite
 *.sqlite3
+*-wal
+*-shm
+*-journal
 
 # Flask stuff:
 instance/

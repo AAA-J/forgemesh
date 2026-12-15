@@ -49,14 +49,29 @@ class OllamaProvider:
             raise ProviderError(f"Ollama request failed with HTTP {exc.code}") from exc
         except URLError as exc:
             raise ProviderError("Could not connect to Ollama") from exc
-        except json.JSONDecodeError as exc:
+        except (json.JSONDecodeError, UnicodeDecodeError) as exc:
             raise ProviderError("Ollama returned invalid JSON") from exc
+        except TimeoutError as exc:
+            raise ProviderError("Ollama request timed out") from exc
 
-        message = payload.get("message")
-        if not isinstance(message, dict) or not isinstance(message.get("content"), str):
+        if not isinstance(payload, dict):
             raise ProviderError("Ollama returned an invalid completion")
+        message = payload.get("message")
+        if (
+            not isinstance(message, dict)
+            or not isinstance(message.get("content"), str)
+            or not message["content"]
+        ):
+            raise ProviderError("Ollama returned an invalid completion")
+        input_tokens = payload.get("prompt_eval_count")
+        output_tokens = payload.get("eval_count")
+        for value in (input_tokens, output_tokens):
+            if value is not None and (
+                isinstance(value, bool) or not isinstance(value, int) or value < 0
+            ):
+                raise ProviderError("Ollama returned invalid token usage")
         return Completion(
             content=message["content"],
-            input_tokens=payload.get("prompt_eval_count"),
-            output_tokens=payload.get("eval_count"),
+            input_tokens=input_tokens,
+            output_tokens=output_tokens,
         )

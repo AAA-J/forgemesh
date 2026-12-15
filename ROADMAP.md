@@ -1,23 +1,22 @@
 # ForgeMesh Roadmap
 
-## v0.1.0 — Foundation
+## v0.1.1 — Audit remediation
 
 Implemented:
 
-- Modular provider and agent abstractions
-- Mock, OpenAI, and Ollama providers
-- Sequential Planner/Developer/Reviewer workflow
-- SQLite task history
-- Configurable routing and limits
-- CLI approval checkpoint
-- Pytest and GitHub Actions foundation
+- OpenAI Chat Completions and opt-in Responses API adapters
+- Mocked SDK tests and official-SDK mock-transport tests
+- Input, output, total-token limits, model pricing, and estimated costs
+- Local-only default privacy policy and explicit cloud-routing opt-in
+- TOML validation, token-count validation, and provider error handling
+- Separate approval and output persistence status
+- Expanded tests and branch coverage enforcement in CI
 
 ## Next
 
-- Improve TOML and environment validation
-- Add provider retry and exponential backoff policies
-- Add unit-cost configuration and provider-reported usage summaries
-- Extend Ollama and OpenAI-compatible provider tests
+- Add retries and exponential backoff for Ollama
+- Improve provider cost and retry reconciliation
+- Extend local-only guarantees and security threat modeling
 - Add secure project-workspace context that is read-only by default
 - Add structured proposal types and explicit file-apply workflows
 - Add pending-run listing and approval commands
@@ -32,4 +31,4 @@ Implemented:
 - Visual supervision interface
 - Benchmarks and cost dashboards
 
-Distributed execution, Kubernetes, advanced vector databases, and fully autonomous code execution are outside the v0.1.0 scope and will require separate design review.
+Distributed execution, Kubernetes, advanced vector databases, and fully autonomous code execution are outside the v0.1.1 scope and will require separate design review.

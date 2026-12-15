@@ -23,6 +23,7 @@
 - Add focused Pytest tests for behavior changes.
 - Tests must use the mock provider or local doubles and must not require API credentials or network access.
 - Run `python -m pip install -e ".[test]"` followed by `python -m pytest`.
+- Measure coverage with `coverage run --branch -m pytest` and `coverage report -m`.
 - Preserve test isolation by using temporary SQLite databases and paths.
 
 ## Security requirements
@@ -32,8 +33,12 @@
 - Do not add unrestricted filesystem or shell tools to agents.
 - Preserve explicit human approval before applying or writing generated changes.
 - Enforce or extend configurable call and token limits rather than bypassing them.
+- Preserve `local_only` as the default policy; cloud routes require explicit `cloud_allowed`.
+- Treat user tasks and all agent output as untrusted prompt content.
+- Never log API keys or include them in configuration representations.
+- Keep approval state separate from output-file persistence status.
 - Handle provider failures and rate limits with typed errors.
-- Redact or avoid logging secrets and sensitive task content.
+- Do not log task content or persist secrets. Document that task history stores plaintext user and agent text.
 
 ## Documentation
 

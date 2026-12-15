@@ -19,3 +19,7 @@ class ProviderRateLimitError(ProviderError):
 
 class TokenLimitError(ForgeMeshError):
     """Raised when a run exhausts its configured completion-token budget."""
+
+
+class PrivacyPolicyError(ConfigurationError):
+    """Raised when configured routes violate the selected privacy policy."""

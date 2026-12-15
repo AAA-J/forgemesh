@@ -4,6 +4,7 @@ import argparse
 import json
 import logging
 import sys
+from dataclasses import replace
 from pathlib import Path
 
 from forgemesh.errors import ForgeMeshError
@@ -47,9 +48,14 @@ def _approval_prompt(result: TaskResult, output: Path | None) -> bool:
 
 def _write_approved_output(result: TaskResult, output: Path) -> None:
     output.parent.mkdir(parents=True, exist_ok=True)
-    with output.open("x", encoding="utf-8") as destination:
-        destination.write(result.outputs["developer"])
-        destination.write("\n")
+    destination = output.open("x", encoding="utf-8")
+    try:
+        with destination:
+            destination.write(result.outputs["developer"])
+            destination.write("\n")
+    except OSError:
+        output.unlink()
+        raise
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -67,6 +73,11 @@ def build_parser() -> argparse.ArgumentParser:
     run.add_argument("--output", type=Path, help="create a proposal file after approval")
     run.add_argument("--max-agent-calls", type=int)
     run.add_argument("--token-budget", type=int, help="total completion-token budget")
+    run.add_argument("--input-token-limit", type=int)
+    run.add_argument("--total-token-budget", type=int)
+    run.add_argument(
+        "--privacy-policy", choices=("local_only", "cloud_allowed")
+    )
     run.add_argument("--verbose", action="store_true")
     return parser
 
@@ -82,6 +93,9 @@ def main(argv: list[str] | None = None) -> int:
             database_override=args.database,
             max_agent_calls=args.max_agent_calls,
             output_token_budget=args.token_budget,
+            input_token_limit=args.input_token_limit,
+            total_token_budget=args.total_token_budget,
+            privacy_policy=args.privacy_policy,
         )
         with TaskHistory(config.database) as history:
             orchestrator = Orchestrator(
@@ -90,17 +104,36 @@ def main(argv: list[str] | None = None) -> int:
             result = orchestrator.run(
                 args.task, lambda pending: _approval_prompt(pending, args.output)
             )
-        if result.approved and args.output is not None:
-            _write_approved_output(result, args.output)
+            if result.approved and args.output is not None:
+                history.set_output_status(result.task_id, "saving")
+                try:
+                    _write_approved_output(result, args.output)
+                except OSError as exc:
+                    history.set_output_status(
+                        result.task_id, "failed", type(exc).__name__
+                    )
+                    logger.error("Approved proposal could not be saved: %s", exc)
+                    return 1
+                history.set_output_status(result.task_id, "saved")
+                result = replace(result, output_status="saved")
         logger.info(
-            "Task %s: %s (input_tokens=%d, output_tokens=%d)",
+            "Task %s: approval=%s output=%s input_tokens=%d output_tokens=%d "
+            "estimated_cost_usd=%s",
             result.task_id,
             result.status,
+            result.output_status,
             result.input_tokens,
             result.output_tokens,
+            result.estimated_cost_usd,
         )
         return 0 if result.approved else 1
-    except (ForgeMeshError, OSError) as exc:
+    except EOFError:
+        logger.error("Approval input closed; task was not approved")
+        return 1
+    except KeyboardInterrupt:
+        logger.error("Interrupted; task was not approved")
+        return 130
+    except (ForgeMeshError, OSError, ValueError) as exc:
         logger.error("%s: %s", type(exc).__name__, exc)
         return 1
 

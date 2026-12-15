@@ -16,6 +16,14 @@ class Completion:
 
 
 @dataclass(frozen=True)
+class ModelPricing:
+    """Configured estimate per one million input and output tokens."""
+
+    input_per_million: float
+    output_per_million: float
+
+
+@dataclass(frozen=True)
 class Route:
     """Provider and model selected for a particular agent role."""
 
