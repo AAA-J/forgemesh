@@ -14,16 +14,146 @@ Democratize AI-powered software development by combining local and cloud-based i
 
 ## Planned Features
 
-- Multi-agent orchestration and task delegation
-- Local and cloud-based model integration
-- OpenAI API and Codex CLI integration
-- Intelligent model routing
-- Persistent project memory
-- Human approval checkpoints
-- Automated code generation, debugging, and testing
-- Token consumption and cost monitoring
-- Agent permissions and security controls
+- Persistent project memory beyond task and event history
+- Intelligent fallback routing
+- Cloud providers beyond OpenAI
+- OpenAI-compatible provider integration
+- Agent permissions and sandboxing extensions
 - Visual supervision dashboard
+- Distributed agent execution
+
+## Implemented in v0.1.0
+
+- Sequential Planner, Developer, and Reviewer orchestration
+- Provider abstraction with Mock, OpenAI, and Ollama implementations
+- TOML and environment-based provider/model routing
+- SQLite persistence for tasks, agent events, and token usage
+- Configurable agent-call and completion-token limits
+- Human approval callback and CLI approval prompt
+- Text-only Developer proposals; generated changes are never executed automatically
+- Structured JSON logging and typed error handling
+- CLI package entry point and zero-cost mock workflow
+- Pytest coverage and GitHub Actions CI
+
+The mock provider and the CLI require no API key or paid service.
+
+## Installation
+
+ForgeMesh requires Python 3.12 or newer.
+
+```bash
+git clone https://github.com/AAA-J/forgemesh.git
+cd forgemesh
+python -m venv .venv
+source .venv/bin/activate
+python -m pip install --upgrade pip
+python -m pip install -e ".[test]"
+```
+
+To enable the OpenAI provider:
+
+```bash
+python -m pip install -e ".[openai,test]"
+```
+
+## Configuration
+
+Copy `.env.example` for reference:
+
+```bash
+cp .env.example .env
+```
+
+ForgeMesh does not load `.env` files automatically; export the values in your shell or let your process manager provide them.
+
+Provider routing can also be configured in TOML:
+
+```toml
+provider = "mock"
+model = "mock"
+database = "forgemesh.db"
+max_agent_calls = 3
+output_token_budget = 2048
+max_tokens_per_call = 1024
+
+[routing.planner]
+provider = "ollama"
+model = "llama3.2"
+
+[routing.developer]
+provider = "mock"
+model = "mock"
+
+[routing.reviewer]
+provider = "mock"
+model = "mock"
+```
+
+CLI options override environment and configuration values. Supported providers are `mock`, `openai`, and `ollama`.
+
+## CLI usage
+
+Run an interactive mock workflow:
+
+```bash
+forgemesh run "Create a Python function that validates an email address" --provider mock
+```
+
+Route the agents through Ollama:
+
+```bash
+export OLLAMA_HOST=http://localhost:11434
+forgemesh run "Draft a release checklist" \
+  --provider ollama \
+  --model llama3.2 \
+  --database forgemesh.db
+```
+
+Use OpenAI with an API key supplied by the environment:
+
+```bash
+export OPENAI_API_KEY="..."
+forgemesh run "Review a small data-processing script" \
+  --provider openai \
+  --model gpt-4o-mini
+```
+
+An approved Developer proposal can be written to a new file, but only after an explicit `yes` response:
+
+```bash
+forgemesh run "Draft a configuration template" \
+  --provider mock \
+  --output proposal.txt
+```
+
+The CLI rejects overwriting an existing output file and never executes generated text.
+
+## Mock provider demonstration
+
+```bash
+forgemesh run "Add input validation to a sample command" --provider mock --database demo.sqlite
+```
+
+The mock provider performs no network requests and deterministic responses let the complete Planner → Developer → Reviewer flow be demonstrated and tested without API credentials.
+
+## Automated testing
+
+```bash
+python -m pip install -e ".[test]"
+python -m pytest
+```
+
+GitHub Actions runs the package test suite on supported Python versions from `.github/workflows/ci.yml`.
+
+## Known limitations
+
+- OpenAI integration requires the optional `openai` dependency and a valid API key.
+- Ollama must be installed and running for Ollama provider calls.
+- Agents produce text proposals only; ForgeMesh does not access the filesystem or execute shell commands.
+- Approval currently occurs in the CLI callback; no web dashboard or remote approval service is included.
+- Mock token counts are estimated; provider-reported usage is retained when available.
+- No retry backoff, response caching, fallback routing, or context compaction is implemented in v0.1.0.
+- SQLite is a local task-history store, not a distributed or replicated memory system.
 
 ## Planned Model Integrations
 
@@ -108,7 +238,7 @@ The underlying architecture will remain applicable to general software developme
 
 ## Project Status
 
-ForgeMesh is currently in early-stage development. The features, integrations, and architecture described in this document represent planned capabilities rather than completed functionality.
+ForgeMesh v0.1.0 provides the implemented foundation described above. Additional features in this document and roadmap remain planned.
 
 ## Contributing
 
