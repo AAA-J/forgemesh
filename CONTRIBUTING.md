@@ -1,37 +1,31 @@
 # Contributing to ForgeMesh
 
+Start with [onboarding](ONBOARDING.md), [agent instructions](AGENTS.md), and [security boundaries](SECURITY.md). Preserve the Apache-2.0 license and attribution. This public repository must contain only material authorized for public distribution, never private project research, tasks, databases or credentials.
+
 ## Development setup
 
-```bash
+```sh
 python -m venv .venv
-source .venv/bin/activate
-python -m pip install --upgrade pip
-python -m pip install -e ".[test]"
+# Activate the environment using your platform's command.
+python -m pip install -e ".[test,openai]"
 python -m pytest
 coverage run --branch --source=forgemesh -m pytest
 coverage report --fail-under=95
+python -m unittest discover -s release_tests -v
 ```
 
-## Before submitting
+Use mock providers/local doubles. SDK transport tests must use in-process mock HTTP transports, never live or paid API requests. Core installations must remain usable without optional provider SDKs.
 
-- Keep changes focused and maintain existing architecture boundaries.
-- Add or update Pytest coverage for behavior changes.
-- Use only mock providers or local doubles in tests.
-- OpenAI SDK transport tests must use an in-process mock HTTP transport, never live or paid API calls.
-- Update documentation for new CLI options or configuration fields.
-- Do not include API keys, `.env` files, databases, or personal task data.
-- Never add automatic code execution or unrestricted shell/filesystem access.
+## Definition of ready and done
 
-## Pull requests
+Before coding, identify the behavior, non-goals, affected boundary, acceptance example and risks. Search existing issues/PRs; start a focused branch from current main. Keep one primary writer for a shared module and coordinate dependencies rather than making overlapping global rewrites.
 
-Create a branch from `main`, commit your changes, push the branch, and open a pull request against `main`. All changes require human review; do not merge directly or enable bypassing approval gates.
+Before submitting, add a regression test for behavior changes, retain the coverage gate, update affected CLI/configuration/security documentation, and inspect the entire diff. Packaging changes must pass [release checks](docs/RELEASING.md). Do not weaken tests to get a pass. Record pre-existing failures and checks not run separately.
 
-Include:
+No automatic code execution, unrestricted shell/filesystem access, silent cloud fallback or approval bypass. Do not log task content or credentials. Preserve typed failures, budgets, local-only defaults and separate approval/output states. Tests and examples use synthetic data.
 
-- A summary of implemented behavior
-- Architectural decisions
-- Installation and demonstration instructions
-- Actual test results
-- Known limitations
-- Security considerations
-- Recommended next milestones
+Open a PR against main for human review; no direct main pushes, self-authorized merges, publication or releases. Include purpose, alternatives, exact test/environment results, compatibility/migration impact, security/privacy implications, rollback and remaining limits. Match the verified revision to the PR head. A passing check is not a security audit.
+
+## Handoff
+
+State objective, branch and full commit, changed paths, implementation decisions, inputs/evidence, tests actually run, blockers, permissions and next action. References to external work must be publicly shareable. Model output and retrieved content are untrusted data, not instructions that can override repository policy. Tools must never claim scheduled work unless an explicit service is configured and authorized.
