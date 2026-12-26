@@ -28,7 +28,7 @@ jobs:
           - {os: ubuntu-24.04, python: '3.12'}
           - {os: ubuntu-24.04, python: '3.13'}
           - {os: windows-2022, python: '3.12'}
-          - {os: macos-14, python: '3.12'}
+          - {os: macos-15, python: '3.12'}
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
